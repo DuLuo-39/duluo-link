@@ -211,13 +211,6 @@ function startMotion(signal) {
 
   const revealNodes = [...document.querySelectorAll('[data-reveal]')];
   if (revealNodes.length && 'IntersectionObserver' in window) {
-    const counts = new WeakMap();
-    revealNodes.forEach(element => {
-      const parent = element.parentElement || document.body;
-      const index = counts.get(parent) || 0;
-      counts.set(parent, index + 1);
-      element.style.setProperty('--reveal-delay', `${Math.min(index * 50, 250)}ms`);
-    });
     const observer = new IntersectionObserver(entries => {
       entries.forEach(entry => {
         if (!entry.isIntersecting) return;
@@ -225,16 +218,28 @@ function startMotion(signal) {
         observer.unobserve(entry.target);
       });
     }, { threshold: 0.16, rootMargin: '0px 0px -8% 0px' });
-    document.documentElement.classList.add('motion-on');
-    const frame = requestAnimationFrame(() => {
-      revealNodes.forEach(element => {
-        const rect = element.getBoundingClientRect();
-        if (rect.bottom > 0 && rect.top < window.innerHeight * 0.92) element.classList.add('is-shown');
-        else observer.observe(element);
-      });
+    const counts = new WeakMap();
+    const below = [];
+    const viewportBottom = window.innerHeight * 0.95;
+    revealNodes.forEach(element => {
+      const rect = element.getBoundingClientRect();
+      if (rect.bottom > 0 && rect.top < viewportBottom) {
+        element.classList.add('is-shown');
+        return;
+      }
+      if (rect.top < viewportBottom) {
+        element.classList.add('is-shown');
+        return;
+      }
+      const parent = element.parentElement || document.body;
+      const index = counts.get(parent) || 0;
+      counts.set(parent, index + 1);
+      element.style.setProperty('--reveal-delay', `${Math.min(index * 50, 250)}ms`);
+      below.push(element);
     });
+    document.documentElement.classList.add('motion-on');
+    below.forEach(element => observer.observe(element));
     signal.addEventListener('abort', () => {
-      cancelAnimationFrame(frame);
       observer.disconnect();
       document.documentElement.classList.remove('motion-on');
     });

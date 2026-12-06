@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { beijingTime, greeting, calendarDays, pickPost, formatDuration, nextTrackIndex, normalizeVolume, parseStoredMood } = require('../themes/journal/source/js/desktop.js');
+const { beijingTime, greeting, calendarDays, pickPost, formatDuration, nextTrackIndex, normalizeVolume, rangePercent, parseStoredMood } = require('../themes/journal/source/js/desktop.js');
 
 test('volume accepts stored decimals, clips to the unit interval and preserves zero', () => {
   for (const [value, expected] of [[0, 0], ['0.32', 0.32], [-0.2, 0], [1.5, 1], ['1', 1]]) {
@@ -53,6 +53,20 @@ test('calendar observes Gregorian leap years, including century exceptions', () 
   assert.equal(calendarDays(2026,2).filter(Boolean).length,28);
   assert.equal(calendarDays(2000,2).filter(Boolean).length,29);
   assert.equal(calendarDays(2100,2).filter(Boolean).length,28);
+});
+test('range percent fills a slider from 0% to 100% and clips both ends', () => {
+  assert.equal(rangePercent(0, 1000), '0%');
+  assert.equal(rangePercent(250, 1000), '25%');
+  assert.equal(rangePercent('500', '1000'), '50%');
+  assert.equal(rangePercent(72, 100), '72%');
+  assert.equal(rangePercent(1000, 1000), '100%');
+  assert.equal(rangePercent(1500, 1000), '100%');
+  assert.equal(rangePercent(-20, 100), '0%');
+});
+test('range percent stays at 0% when the value or maximum cannot be measured', () => {
+  for (const [value, max] of [[0, 0], [10, -5], [NaN, 100], [10, NaN], [Infinity, 100], [10, Infinity], ['', 100], [null, undefined]]) {
+    assert.equal(rangePercent(value, max), '0%');
+  }
 });
 test('duration formats whole minutes and seconds', () => {
   assert.equal(formatDuration(0), '00:00');

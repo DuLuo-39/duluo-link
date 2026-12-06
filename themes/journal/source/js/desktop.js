@@ -42,6 +42,12 @@
     const number = Number(value);
     return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : fallback;
   }
+  function rangePercent(value, max) {
+    const current = Number(value);
+    const limit = Number(max);
+    if (!Number.isFinite(current) || !Number.isFinite(limit) || limit <= 0) return '0%';
+    return `${Math.round(Math.min(1, Math.max(0, current / limit)) * 100)}%`;
+  }
 
   function parseStoredMood(raw) {
     if (typeof raw !== 'string') return null;
@@ -51,7 +57,7 @@
     } catch { return null; }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { beijingTime, greeting, calendarDays, pickPost, formatDuration, nextTrackIndex, normalizeVolume, parseStoredMood };
+  if (typeof module === 'object' && module.exports) module.exports = { beijingTime, greeting, calendarDays, pickPost, formatDuration, nextTrackIndex, normalizeVolume, rangePercent, parseStoredMood };
   if (typeof document === 'undefined') return;
 
   function readPreference(key) {
@@ -201,15 +207,22 @@
       const error = player.querySelector('[data-music-error]');
       const volume = player.querySelector('[data-music-volume]');
       const mute = player.querySelector('[data-music-mute]');
+      const queueToggle = player.querySelector('[data-music-queue-toggle]');
+      const playlist = player.querySelector('[data-music-playlist]');
+      const picks = [...player.querySelectorAll('[data-music-pick]')];
       let lastVolume = normalizeVolume(readPreference('duluo:music-volume'));
       const initiallyMuted = readPreference('duluo:music-muted') === 'true' || lastVolume === 0;
       if (!lastVolume) lastVolume = 0.7;
 
+      function paintRange(input) {
+        input.style.setProperty('--fill', rangePercent(input.value, input.max));
+      }
       function setMuted(muted, persist) {
         audio.muted = muted;
         audio.volume = muted ? 0 : lastVolume;
         volume.value = String(Math.round(audio.volume * 100));
         volume.setAttribute('aria-valuetext', volume.value + '%');
+        paintRange(volume);
         mute.setAttribute('aria-pressed', String(muted));
         mute.setAttribute('aria-label', muted ? '取消静音' : '静音');
         if (persist) {
@@ -228,7 +241,6 @@
       function setPlaying(playing) {
         toggle.setAttribute('aria-pressed', playing ? 'true' : 'false');
         toggle.setAttribute('aria-label', playing ? '暂停' : '播放');
-        toggle.textContent = playing ? 'Ⅱ' : '▶';
         player.classList.toggle('is-playing', playing);
       }
       function showError() {
@@ -236,10 +248,29 @@
         setPlaying(false);
       }
       function play() {
-        audio.play().catch(error => { if (error.name !== 'AbortError') showError(); });
+        audio.play().catch(reason => { if (reason.name !== 'AbortError') showError(); });
       }
       audio.addEventListener('playing', () => setPlaying(true));
       audio.addEventListener('pause', () => setPlaying(false));
+      function syncQueue() {
+        const label = `${String(index + 1).padStart(2, '0')}/${String(tracks.length).padStart(2, '0')}`;
+        if (queueToggle) {
+          const count = queueToggle.querySelector('[data-music-queue-label]');
+          if (count) count.textContent = label;
+          queueToggle.setAttribute('aria-label', playlist && !playlist.hidden ? '收起歌单' : `展开歌单 ${label}`);
+        }
+        picks.forEach(button => {
+          const current = Number(button.getAttribute('data-music-pick')) === index;
+          if (current) button.setAttribute('aria-current', 'true');
+          else button.removeAttribute('aria-current');
+        });
+      }
+      function setQueueOpen(open) {
+        if (!playlist || !queueToggle) return;
+        playlist.hidden = !open;
+        queueToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        syncQueue();
+      }
       function showTrack(nextIndex, shouldPlay) {
         index = nextTrackIndex(nextIndex, tracks.length, 0);
         const track = tracks[index];
@@ -247,8 +278,10 @@
         title.textContent = track.title;
         artist.textContent = track.artist || '未署名';
         progress.value = '0';
+        paintRange(progress);
         currentTime.textContent = '00:00';
         totalTime.textContent = '00:00';
+        syncQueue();
         audio.src = track.src;
         if (!shouldPlay) { setPlaying(false); return; }
         play();
@@ -261,9 +294,16 @@
       next.addEventListener('click', () => { if (!next.disabled) showTrack(nextTrackIndex(index, tracks.length, 1), !audio.paused); });
       audio.addEventListener('timeupdate', () => {
         currentTime.textContent = formatDuration(audio.currentTime);
-        if (!seeking && Number.isFinite(audio.duration) && audio.duration > 0) progress.value = String(Math.round(audio.currentTime / audio.duration * 1000));
+        if (!seeking && Number.isFinite(audio.duration) && audio.duration > 0) {
+          progress.value = String(Math.round(audio.currentTime / audio.duration * 1000));
+          paintRange(progress);
+        }
       });
-      audio.addEventListener('loadedmetadata', () => { totalTime.textContent = formatDuration(audio.duration); });
+      function paintDuration() {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) totalTime.textContent = formatDuration(audio.duration);
+      }
+      audio.addEventListener('loadedmetadata', paintDuration);
+      audio.addEventListener('durationchange', paintDuration);
       audio.addEventListener('ended', () => {
         if (tracks.length > 1) showTrack(nextTrackIndex(index, tracks.length, 1), true);
         else setPlaying(false);
@@ -276,8 +316,33 @@
       progress.addEventListener('change', () => { seeking = false; });
       progress.addEventListener('input', () => {
         seeking = true;
-        if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = audio.duration * Number(progress.value) / 1000;
+        paintRange(progress);
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          const next = audio.duration * Number(progress.value) / 1000;
+          audio.currentTime = next;
+          currentTime.textContent = formatDuration(next);
+          paintDuration();
+        }
       });
+      if (queueToggle && playlist) {
+        queueToggle.addEventListener('click', () => setQueueOpen(playlist.hidden));
+        document.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && !playlist.hidden) setQueueOpen(false);
+        });
+      }
+      picks.forEach(button => {
+        button.addEventListener('click', () => {
+          const pick = Number(button.getAttribute('data-music-pick'));
+          if (!Number.isInteger(pick)) return;
+          if (pick === index) {
+            if (audio.paused) play();
+            return;
+          }
+          showTrack(pick, true);
+        });
+      });
+      syncQueue();
+      paintRange(progress);
     }
   }
 

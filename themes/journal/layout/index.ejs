@@ -53,27 +53,43 @@
       <% } %>
     </div>
     <% } %>
-    <% if (widgets.music !== false) { const tracks = journal_music_tracks(); const published = tracks.map(track => ({ title: track.title, artist: track.artist, src: /^https?:\/\//i.test(track.src) ? track.src : url_for(track.src) })); %>
+    <% if (widgets.music !== false) { const tracks = journal_music_tracks(); const published = tracks.map(track => ({ title: track.title, artist: track.artist, src: /^https?:\/\//i.test(track.src) ? track.src : url_for(track.src) })); const queueTotal = String(Math.max(published.length, 1)).padStart(2, '0'); %>
     <section class="stage-music<%= published.length ? '' : ' is-quiet' %>" data-music-player aria-label="背景音乐">
       <% if (!published.length) { %>
       <span class="vinyl" aria-hidden="true"></span>
       <p class="music-empty">BGM · 静音</p>
       <% } else { %>
-      <span class="vinyl" aria-hidden="true"></span>
-      <div class="music-copy">
-        <p class="music-track" data-music-title><%= published[0].title %></p>
-        <p class="music-artist" data-music-artist><%= published[0].artist || '未署名' %></p>
-      </div>
-      <span class="music-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      <div class="music-console">
-        <div class="music-controls">
-          <button type="button" data-music-prev aria-label="上一首"<% if (published.length < 2) { %> disabled<% } %>>‹</button>
-          <button type="button" data-music-toggle aria-pressed="false" aria-label="播放">▶</button>
-          <button type="button" data-music-next aria-label="下一首"<% if (published.length < 2) { %> disabled<% } %>>›</button>
+      <div class="music-head">
+        <span class="vinyl" aria-hidden="true"></span>
+        <div class="music-copy">
+          <p class="music-track" data-music-title><%= published[0].title %></p>
+          <p class="music-artist" data-music-artist><%= published[0].artist || '未署名' %></p>
         </div>
-        <div class="music-position">
-          <input class="music-progress" type="range" aria-label="播放进度" min="0" max="1000" value="0" step="1" data-music-progress>
-          <p class="music-time"><span data-music-current>00:00</span> / <span data-music-duration>00:00</span></p>
+        <div class="music-side">
+          <span class="music-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <% if (published.length > 1) { %>
+          <button type="button" class="music-queue-toggle" data-music-queue-toggle aria-expanded="false" aria-controls="music-playlist" aria-label="展开歌单 01/<%= queueTotal %>"><span data-music-queue-label>01/<%= queueTotal %></span></button>
+          <% } else { %>
+          <span class="music-queue-count">01/01</span>
+          <% } %>
+        </div>
+      </div>
+      <div class="music-timeline">
+        <input class="music-range music-progress" type="range" aria-label="播放进度" min="0" max="1000" value="0" step="1" data-music-progress style="--fill:0%">
+        <div class="music-times"><span data-music-current>00:00</span><span data-music-duration>00:00</span></div>
+      </div>
+      <div class="music-deck">
+        <div class="music-controls">
+          <button type="button" data-music-prev aria-label="上一首"<% if (published.length < 2) { %> disabled<% } %>>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6.2 5.2h2.15v13.6H6.2zm3.35 6.8 8.15 5.55V6.45z"/></svg>
+          </button>
+          <button type="button" class="music-play" data-music-toggle aria-pressed="false" aria-label="播放">
+            <svg class="icon-play" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8.7 6.15v11.7L17.7 12z"/></svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M7.15 5.6h3.05v12.8H7.15zm6.65 0h3.05v12.8h-3.05z"/></svg>
+          </button>
+          <button type="button" data-music-next aria-label="下一首"<% if (published.length < 2) { %> disabled<% } %>>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M15.65 5.2h2.15v13.6h-2.15zM6.1 6.45v11.1L14.25 12z"/></svg>
+          </button>
         </div>
         <div class="music-level">
           <button type="button" data-music-mute aria-label="静音" aria-pressed="false">
@@ -83,10 +99,21 @@
               <path class="speaker-off" d="m16 9 6 6m0-6-6 6"/>
             </svg>
           </button>
-          <input type="range" aria-label="音量" min="0" max="100" step="1" value="70" data-music-volume>
+          <input class="music-range" type="range" aria-label="音量" min="0" max="100" step="1" value="70" data-music-volume style="--fill:70%">
         </div>
       </div>
       <p class="music-error" data-music-error role="status" hidden>这首暂时播不了，可以换一首或稍后再试。</p>
+      <% if (published.length > 1) { %>
+      <div id="music-playlist" class="music-playlist" data-music-playlist hidden>
+        <% published.forEach(function (track, trackIndex) { %>
+        <button type="button" data-music-pick="<%= trackIndex %>"<% if (trackIndex === 0) { %> aria-current="true"<% } %>>
+          <span class="music-pick-index"><%= String(trackIndex + 1).padStart(2, '0') %></span>
+          <span class="music-pick-title"><%= track.title %></span>
+          <span class="music-pick-artist"><%= track.artist || '未署名' %></span>
+        </button>
+        <% }); %>
+      </div>
+      <% } %>
       <audio data-music-audio preload="none" src="<%= published[0].src %>"></audio>
       <script type="application/json" data-music-tracks><%- JSON.stringify(published).replace(/</g, '\\u003c') %></script>
       <% } %>
